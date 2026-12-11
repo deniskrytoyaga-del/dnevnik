@@ -301,6 +301,7 @@ private fun MainShell(selected: Tab, onSelect: (Tab) -> Unit) {
                 Tab.HOMEWORK -> HomeworkPage()
                 Tab.SCHEDULE -> SchedulePage()
                 Tab.GRADES -> GradesPage()
+                Tab.SETTINGS -> SettingsPage()
             }
         }
     }
@@ -499,6 +500,22 @@ private fun GradesPage() {
             item {
                 Text("Демонстрационные данные — реальные оценки появятся после подключения ЭлЖур.", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 12.dp))
             }
+        }
+    }
+}
+
+
+@Composable
+private fun SettingsPage() {
+    Column(Modifier.fillMaxSize()) {
+        PageTitle("Настройки", "Внешний вид и поведение")
+        Text("ТЕМА", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
+        listOf("Как в системе", "AMOLED").forEach { option ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 5.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, White, RoundedCornerShape(16.dp)).clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { }.padding(16.dp)) { Text(option, color = White) }
+        }
+        Text("АНИМАЦИЯ ПЕРЕХОДОВ", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
+        listOf("Колесо", "Квадрат", "Плавное затухание").forEach { option ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 5.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, White, RoundedCornerShape(16.dp)).clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { }.padding(16.dp)) { Text(option, color = White) }
         }
     }
 }
