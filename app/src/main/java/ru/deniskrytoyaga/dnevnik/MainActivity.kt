@@ -309,15 +309,27 @@ private fun MainShell(
         }
     ) { padding ->
         var swipeAmount by remember { mutableFloatStateOf(0f) }
+        var swipeCommitted by remember { mutableStateOf(false) }
         Box(
             Modifier.fillMaxSize().padding(padding).pointerInput(selected) {
                 detectHorizontalDragGestures(
-                    onHorizontalDrag = { change, amount -> change.consume(); swipeAmount += amount },
-                    onDragEnd = {
-                        if (swipeAmount < -42f && selected.ordinal < Tab.values().lastIndex) onSelect(Tab.values()[selected.ordinal + 1])
-                        else if (swipeAmount > 42f && selected.ordinal > 0) onSelect(Tab.values()[selected.ordinal - 1])
-                        swipeAmount = 0f
-                    }
+                    onDragStart = { swipeAmount = 0f; swipeCommitted = false },
+                    onHorizontalDrag = { change, amount ->
+                        change.consume()
+                        if (!swipeCommitted) {
+                            swipeAmount += amount
+                            // Переключаем страницу сразу при пересечении небольшого порога,
+                            // не ждём отпускания пальца — интерфейс ощущается отзывчивее.
+                            if (swipeAmount <= -26f && selected.ordinal < Tab.values().lastIndex) {
+                                swipeCommitted = true
+                                onSelect(Tab.values()[selected.ordinal + 1])
+                            } else if (swipeAmount >= 26f && selected.ordinal > 0) {
+                                swipeCommitted = true
+                                onSelect(Tab.values()[selected.ordinal - 1])
+                            }
+                        }
+                    },
+                    onDragEnd = { swipeAmount = 0f; swipeCommitted = false }
                 )
             }
         ) {
@@ -525,15 +537,73 @@ private fun SchedulePage() {
     val lessons = listOf("Алгебра" to "08:30 — 09:15", "Русский язык" to "09:25 — 10:10", "История" to "10:25 — 11:10", "Физкультура" to "11:25 — 12:10", "Английский язык" to "12:25 — 13:10")
     Column(Modifier.fillMaxSize()) {
         PageTitle("Расписание", "Выбери день недели")
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            days.forEachIndexed { i, day ->
-                val active = selectedDay == i
-                TextButton(
-                    onClick = { selectedDay = i },
-                    colors = ButtonDefaults.textButtonColors(containerColor = if (active) White else Black, contentColor = if (active) Black else Muted),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f).padding(horizontal = 2.dp)
-                ) { Text(day, fontWeight = FontWeight.Bold, fontSize = 12.sp) }
+        // Верхняя док-панель дней — единый контур и свободно перетаскиваемый овал.
+        val haptic = LocalHapticFeedback.current
+        BoxWithConstraints(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)
+        ) {
+            val slot = maxWidth / days.size
+            val density = LocalDensity.current
+            val maxOffsetPx = with(density) { (maxWidth - slot).toPx() }
+            val targetOffset = slot * selectedDay
+            val animatedOffset by animateDpAsState(
+                targetValue = targetOffset,
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = 520f),
+                label = "schedule-dock-slide"
+            )
+            var dragDistance by remember { mutableFloatStateOf(0f) }
+            var dragging by remember { mutableStateOf(false) }
+            Box(
+                Modifier.fillMaxWidth().height(56.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Black)
+                    .border(1.2.dp, White.copy(alpha = 0.9f), RoundedCornerShape(22.dp))
+            ) {
+                Row(Modifier.fillMaxSize().zIndex(1f), verticalAlignment = Alignment.CenterVertically) {
+                    days.forEachIndexed { i, day ->
+                        Box(
+                            Modifier.weight(1f).fillMaxHeight().noRippleClick {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                selectedDay = i
+                            },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(day, color = if (selectedDay == i) White else Muted,
+                                fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        }
+                    }
+                }
+                val handleOffset = if (dragging)
+                    with(density) { (animatedOffset + dragDistance.toDp()).coerceIn(0.dp, maxWidth - slot) }
+                else animatedOffset
+                Box(
+                    Modifier.offset(x = handleOffset).padding(4.dp)
+                        .width(slot - 8.dp).fillMaxHeight()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(White.copy(alpha = 0.13f))
+                        .border(1.dp, White.copy(alpha = 0.8f), RoundedCornerShape(18.dp))
+                        .zIndex(2f)
+                        .pointerInput(selectedDay, maxOffsetPx) {
+                            detectDragGestures(
+                                onDragStart = { dragging = true; dragDistance = 0f },
+                                onDrag = { change, amount ->
+                                    change.consume()
+                                    val base = with(density) { animatedOffset.toPx() }
+                                    dragDistance = (base + dragDistance + amount.x).coerceIn(0f, maxOffsetPx) - base
+                                },
+                                onDragEnd = {
+                                    val absolute = (with(density) { animatedOffset.toPx() } + dragDistance)
+                                        .coerceIn(0f, maxOffsetPx)
+                                    selectedDay = (absolute / with(density) { slot.toPx() })
+                                        .roundToInt().coerceIn(0, days.lastIndex)
+                                    dragging = false
+                                    dragDistance = 0f
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                },
+                                onDragCancel = { dragging = false; dragDistance = 0f }
+                            )
+                        }
+                )
             }
         }
         LazyColumn(contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
