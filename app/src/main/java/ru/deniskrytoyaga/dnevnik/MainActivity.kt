@@ -12,6 +12,10 @@ import androidx.activity.compose.setContent
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -212,27 +216,83 @@ private fun PortalLoginScreen(onBack: () -> Unit, onContinue: () -> Unit) {
 
 @Composable
 private fun MainShell(selected: Tab, onSelect: (Tab) -> Unit) {
+    val haptic = LocalHapticFeedback.current
     Scaffold(
         containerColor = Black,
         bottomBar = {
-            Row(
+            BoxWithConstraints(
                 Modifier.fillMaxWidth().background(Black).navigationBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceAround,
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 12.dp)
             ) {
-                Tab.values().forEach { tab ->
-                    val active = selected == tab
-                    val haptic = LocalHapticFeedback.current
-                    Column(
-                        Modifier.clip(RoundedCornerShape(18.dp))
-                            .clickable { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onSelect(tab) }
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                val slot = maxWidth / Tab.values().size
+                val density = LocalDensity.current
+                var dragDistance by remember { mutableFloatStateOf(0f) }
+                val selectedIndex = Tab.values().indexOf(selected).coerceAtLeast(0)
+                val animatedOffset by animateDpAsState(
+                    targetValue = slot * selectedIndex,
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 430f),
+                    label = "nav-slide"
+                )
+                Box(
+                    Modifier.fillMaxWidth().height(68.dp)
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(Black)
+                        .border(1.3.dp, White.copy(alpha = 0.9f), RoundedCornerShape(28.dp))
+                ) {
+                    Box(
+                        Modifier.offset(x = animatedOffset + with(density) { dragDistance.toDp() })
+                            .padding(5.dp)
+                            .width(slot - 10.dp).fillMaxHeight()
+                            .clip(RoundedCornerShape(23.dp))
+                            .background(White.copy(alpha = 0.10f))
+                            .border(1.dp, White.copy(alpha = 0.85f), RoundedCornerShape(23.dp))
+                            .pointerInput(selected, slot) {
+                                detectDragGestures(
+                                    onDragStart = { dragDistance = 0f },
+                                    onDrag = { change, amount ->
+                                        change.consume()
+                                        dragDistance = (dragDistance + amount.x).coerceIn(-size.width.toFloat(), size.width.toFloat())
+                                    },
+                                    onDragEnd = {
+                                        val step = with(density) { slot.toPx() }
+                                        val move = if (step > 0f) (dragDistance / step).roundToInt() else 0
+                                        val next = (selectedIndex + move).coerceIn(0, Tab.values().lastIndex)
+                                        dragDistance = 0f
+                                        if (next != selectedIndex) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            onSelect(Tab.values()[next])
+                                        }
+                                    },
+                                    onDragCancel = { dragDistance = 0f }
+                                )
+                            },
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(tab.icon, null, tint = if (active) White else Muted, modifier = Modifier.size(22.dp))
-                        Spacer(Modifier.height(4.dp))
-                        Text(tab.title, color = if (active) White else Muted, fontSize = 10.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(Tab.values()[selectedIndex].icon, null, tint = White, modifier = Modifier.size(23.dp))
+                            Spacer(Modifier.height(3.dp))
+                            Text(Tab.values()[selectedIndex].title, color = White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                        Tab.values().forEachIndexed { index, tab ->
+                            Box(
+                                Modifier.weight(1f).fillMaxHeight()
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSelect(tab)
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (index != selectedIndex) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Icon(tab.icon, null, tint = Muted, modifier = Modifier.size(21.dp))
+                                        Spacer(Modifier.height(3.dp))
+                                        Text(tab.title, color = Muted, fontSize = 9.sp)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -241,7 +301,10 @@ private fun MainShell(selected: Tab, onSelect: (Tab) -> Unit) {
         AnimatedContent(
             targetState = selected,
             modifier = Modifier.padding(padding),
-            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+            transitionSpec = {
+                (fadeIn(tween(260)) + slideInHorizontally(tween(300)) { it / 7 }) togetherWith
+                    (fadeOut(tween(150)) + slideOutHorizontally(tween(220)) { -it / 12 })
+            },
             label = "pages"
         ) { tab ->
             when (tab) {
@@ -270,43 +333,85 @@ private fun HomePage() {
     val tasks = listOf("Математика" to "Номер 428, 430", "Русский язык" to "Упражнение 156", "История" to "Прочитать параграф 12")
     var opened by remember { mutableStateOf<Pair<String, String>?>(null) }
     val haptic = LocalHapticFeedback.current
-    Column(Modifier.fillMaxSize()) {
-        PageTitle("Добрый вечер", "Пятница, 11 декабря")
-        Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp), verticalAlignment = Alignment.Bottom) {
-            Text("20:08", color = White, fontSize = 54.sp, fontWeight = FontWeight.Light, letterSpacing = (-2).sp)
-            Spacer(Modifier.width(12.dp))
-            Text("ПЯТНИЦА", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(bottom = 12.dp))
-        }
-        Spacer(Modifier.height(26.dp))
-        Text("БЫСТРЫЙ ДОСТУП К ДЗ", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp, modifier = Modifier.padding(horizontal = 22.dp))
-        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(18.dp)) {
-            val bubbleSize = maxWidth * 0.39f
-            tasks.forEachIndexed { index, task ->
-                val x = when(index) { 0 -> 0.dp; 1 -> maxWidth * 0.53f; else -> maxWidth * 0.28f }
-                val y = when(index) { 0 -> 18.dp; 1 -> 105.dp; else -> 220.dp }
-                Column(
-                    Modifier.offset(x, y).size(if (index == 0) bubbleSize * 1.15f else bubbleSize)
-                        .clip(CircleShape).background(if (index == 1) Color(0xFFE6E6E6) else White)
-                        .clickable { haptic.performHapticFeedback(HapticFeedbackType.LongPress); opened = task }
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(task.first, color = Black, fontWeight = FontWeight.Bold, fontSize = 12.sp, textAlign = TextAlign.Center)
-                    Spacer(Modifier.height(5.dp))
-                    Text("Открыть", color = Color.DarkGray, fontSize = 10.sp)
+    val infinite = rememberInfiniteTransition(label = "floating-bubbles")
+    val bob0 by infinite.animateFloat(-8f, 9f, infiniteRepeatable(tween(2300, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "bubble-0")
+    val bob1 by infinite.animateFloat(7f, -10f, infiniteRepeatable(tween(2700, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "bubble-1")
+    val bob2 by infinite.animateFloat(-6f, 11f, infiniteRepeatable(tween(2100, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "bubble-2")
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            Spacer(Modifier.height(28.dp))
+            Text("Добрый вечер", color = White, fontSize = 29.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.CenterHorizontally))
+            Spacer(Modifier.height(22.dp))
+            Text(
+                "20:08",
+                color = White,
+                fontSize = 76.sp,
+                fontWeight = FontWeight.Light,
+                letterSpacing = (-4).sp,
+                modifier = Modifier.align(Alignment.CenterHorizontally).graphicsLayer { scaleX = 1.28f }
+            )
+            Spacer(Modifier.height(10.dp))
+            Text("ПЯТНИЦА  •  11 ДЕКАБРЯ", color = Muted, fontSize = 11.sp, letterSpacing = 2.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+            Spacer(Modifier.height(38.dp))
+            Text("БЫСТРЫЙ ДОСТУП К ДЗ", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp, modifier = Modifier.padding(horizontal = 22.dp))
+            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 18.dp, vertical = 16.dp)) {
+                val bubbleSize = maxWidth * 0.39f
+                val bob = listOf(bob0, bob1, bob2)
+                tasks.forEachIndexed { index, task ->
+                    val x = when(index) { 0 -> 0.dp; 1 -> maxWidth * 0.56f; else -> maxWidth * 0.27f }
+                    val y = when(index) { 0 -> 20.dp; 1 -> 115.dp; else -> 230.dp }
+                    val size = if (index == 0) bubbleSize * 1.12f else bubbleSize
+                    Column(
+                        Modifier.offset(x, y + bob[index].dp).size(size)
+                            .clip(CircleShape)
+                            .background(if (index == 1) Color(0xFFE9E9E9) else White)
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                opened = task
+                            }
+                            .padding(13.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(task.first, color = Black, fontWeight = FontWeight.Bold, fontSize = 12.sp, textAlign = TextAlign.Center)
+                        Spacer(Modifier.height(5.dp))
+                        Text("Открыть", color = Color.DarkGray, fontSize = 10.sp)
+                    }
                 }
             }
         }
-    }
-    if (opened != null) {
-        AlertDialog(
-            onDismissRequest = { opened = null },
-            containerColor = Panel2,
-            title = { Text(opened!!.first, color = White) },
-            text = { Text(opened!!.second, color = White) },
-            confirmButton = { TextButton(onClick = { opened = null }) { Text("Закрыть", color = White) } }
-        )
+        AnimatedVisibility(
+            visible = opened != null,
+            enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.35f, animationSpec = spring(dampingRatio = 0.72f, stiffness = 260f)),
+            exit = fadeOut(tween(130)) + scaleOut(targetScale = 0.7f, animationSpec = tween(160))
+        ) {
+            Box(
+                Modifier.fillMaxSize().background(Black.copy(alpha = 0.78f)).clickable { opened = null },
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 28.dp)
+                        .clip(RoundedCornerShape(30.dp))
+                        .background(Black)
+                        .border(1.4.dp, White, RoundedCornerShape(30.dp))
+                        .clickable(enabled = false) { }
+                        .padding(24.dp)
+                ) {
+                    Text("ДОМАШНЕЕ ЗАДАНИЕ", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(12.dp))
+                    Text(opened?.first.orEmpty(), color = White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(12.dp))
+                    Text(opened?.second.orEmpty(), color = White, fontSize = 16.sp, lineHeight = 23.sp)
+                    Spacer(Modifier.height(24.dp))
+                    Box(
+                        Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(16.dp))
+                            .border(1.dp, White, RoundedCornerShape(16.dp))
+                            .clickable { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); opened = null },
+                        contentAlignment = Alignment.Center
+                    ) { Text("Закрыть", color = White, fontWeight = FontWeight.SemiBold) }
+                }
+            }
+        }
     }
 }
 
