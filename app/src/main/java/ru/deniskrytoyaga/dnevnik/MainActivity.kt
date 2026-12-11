@@ -325,8 +325,8 @@ private fun MainShell(
                 modifier = Modifier.fillMaxSize(),
                 transitionSpec = {
                     when (transition) {
-                        PageTransition.WHEEL -> (fadeIn(tween(220)) + rotateIn(initialAngle = 75f, animationSpec = tween(330)) + scaleIn(initialScale = 0.82f, animationSpec = tween(330))) togetherWith
-                            (fadeOut(tween(150)) + rotateOut(targetAngle = -55f, animationSpec = tween(220)) + scaleOut(targetScale = 0.88f, animationSpec = tween(220)))
+                        PageTransition.WHEEL -> (fadeIn(tween(220)) + slideInHorizontally(tween(330)) { it / 2 } + scaleIn(initialScale = 0.82f, animationSpec = tween(330))) togetherWith
+                            (fadeOut(tween(150)) + slideOutHorizontally(tween(220)) { -it / 3 } + scaleOut(targetScale = 0.88f, animationSpec = tween(220)))
                         PageTransition.SQUARE -> (fadeIn(tween(230)) + scaleIn(initialScale = 0.72f, animationSpec = spring(dampingRatio = 0.78f, stiffness = 280f))) togetherWith
                             (fadeOut(tween(160)) + scaleOut(targetScale = 0.78f, animationSpec = tween(190)))
                         PageTransition.FADE -> fadeIn(tween(260)) togetherWith fadeOut(tween(220))
