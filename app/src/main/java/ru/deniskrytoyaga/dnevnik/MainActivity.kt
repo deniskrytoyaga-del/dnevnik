@@ -14,6 +14,8 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
@@ -41,11 +43,17 @@ import androidx.compose.ui.unit.*
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
-private val Black = Color(0xFF000000)
-private val Panel = Color(0xFF101010)
-private val Panel2 = Color(0xFF191919)
-private val White = Color(0xFFFFFFFF)
-private val Muted = Color(0xFF929292)
+private data class AppPalette(val background: Color, val panel: Color, val panel2: Color, val foreground: Color, val muted: Color)
+private val DarkPalette = AppPalette(Color(0xFF000000), Color(0xFF101010), Color(0xFF191919), Color.White, Color(0xFF929292))
+private val LightPalette = AppPalette(Color(0xFFF4F4F4), Color.White, Color(0xFFE9E9E9), Color(0xFF111111), Color(0xFF777777))
+private val LocalPalette = compositionLocalOf { DarkPalette }
+private val Black get() = LocalPalette.current.background
+private val Panel get() = LocalPalette.current.panel
+private val Panel2 get() = LocalPalette.current.panel2
+private val White get() = LocalPalette.current.foreground
+private val Muted get() = LocalPalette.current.muted
+private enum class AppThemeMode { SYSTEM, AMOLED }
+private enum class PageTransition { WHEEL, SQUARE, FADE }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -72,6 +80,9 @@ private fun DnevnikApp() {
         showSplash = false
     }
     var selected by remember { mutableStateOf(Tab.HOME) }
+    val systemDark = isSystemInDarkTheme()
+    var themeMode by remember { mutableStateOf(runCatching { AppThemeMode.valueOf(prefsTheme(context)) }.getOrDefault(AppThemeMode.SYSTEM)) }
+    var pageTransition by remember { mutableStateOf(runCatching { PageTransition.valueOf(prefsTransition(context)) }.getOrDefault(PageTransition.WHEEL)) }
     var showPreview by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("dnevnik_state", Context.MODE_PRIVATE) }
@@ -82,14 +93,29 @@ private fun DnevnikApp() {
         background = Black, surface = Panel, onBackground = White,
         onSurface = White, primary = White, onPrimary = Black
     )) {
-        Surface(Modifier.fillMaxSize(), color = Black) {
+        val palette = if (themeMode == AppThemeMode.AMOLED || systemDark) DarkPalette else LightPalette
+        CompositionLocalProvider(LocalPalette provides palette) {
+        Surface(Modifier.fillMaxSize(), color = palette.background) {
             AnimatedContent(
                 targetState = showSplash,
                 transitionSpec = { fadeIn(tween(280)) togetherWith fadeOut(tween(220)) },
                 label = "splash"
             ) { splash ->
                 if (splash) SplashScreen()
-                else if (showPreview || hasConfirmedLogin) MainShell(selected, { selected = it })
+                else if (showPreview || hasConfirmedLogin) MainShell(
+                    selected = selected,
+                    onSelect = { selected = it },
+                    themeMode = themeMode,
+                    transition = pageTransition,
+                    onThemeChange = { mode ->
+                        themeMode = mode
+                        prefs(context).edit().putString("theme_mode", mode.name).apply()
+                    },
+                    onTransitionChange = { transition ->
+                        pageTransition = transition
+                        prefs(context).edit().putString("page_transition", transition.name).apply()
+                    }
+                )
                 else if (showPortalLogin) PortalLoginScreen(
                     onBack = { showPortalLogin = false },
                     onContinue = {
@@ -101,9 +127,13 @@ private fun DnevnikApp() {
                 else LoginScreen(onLogin = { showPortalLogin = true }, onPreview = { showPreview = true })
             }
         }
-
+        }
     }
 }
+
+private fun prefs(context: Context) = context.getSharedPreferences("dnevnik_state", Context.MODE_PRIVATE)
+private fun prefsTheme(context: Context) = prefs(context).getString("theme_mode", "SYSTEM") ?: "SYSTEM"
+private fun prefsTransition(context: Context) = prefs(context).getString("page_transition", "WHEEL") ?: "WHEEL"
 
 @Composable
 private fun SplashScreen() {
@@ -205,7 +235,14 @@ private fun PortalLoginScreen(onBack: () -> Unit, onContinue: () -> Unit) {
 }
 
 @Composable
-private fun MainShell(selected: Tab, onSelect: (Tab) -> Unit) {
+private fun MainShell(
+    selected: Tab,
+    onSelect: (Tab) -> Unit,
+    themeMode: AppThemeMode,
+    transition: PageTransition,
+    onThemeChange: (AppThemeMode) -> Unit,
+    onTransitionChange: (PageTransition) -> Unit
+) {
     val haptic = LocalHapticFeedback.current
     Scaffold(
         containerColor = Black,
@@ -216,91 +253,108 @@ private fun MainShell(selected: Tab, onSelect: (Tab) -> Unit) {
             ) {
                 val slot = maxWidth / Tab.values().size
                 val density = LocalDensity.current
-                var dragDistance by remember { mutableFloatStateOf(0f) }
                 val selectedIndex = Tab.values().indexOf(selected).coerceAtLeast(0)
-                val animatedOffset by animateDpAsState(
-                    targetValue = slot * selectedIndex,
-                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 430f),
-                    label = "nav-slide"
-                )
+                val maxOffsetPx = with(density) { (maxWidth - slot).toPx() }
+                val targetOffset = slot * selectedIndex
+                val animatedOffset by animateDpAsState(targetValue = targetOffset, animationSpec = spring(dampingRatio = 0.72f, stiffness = 430f), label = "nav-slide")
+                var dragDistance by remember { mutableFloatStateOf(0f) }
+                var dragging by remember { mutableStateOf(false) }
                 Box(
                     Modifier.fillMaxWidth().height(68.dp)
-                        .clip(RoundedCornerShape(28.dp))
-                        .background(Black)
+                        .clip(RoundedCornerShape(28.dp)).background(Black)
                         .border(1.3.dp, White.copy(alpha = 0.9f), RoundedCornerShape(28.dp))
                 ) {
-                    Box(
-                        Modifier.offset(x = animatedOffset + with(density) { dragDistance.toDp() })
-                            .padding(5.dp)
-                            .width(slot - 10.dp).fillMaxHeight()
-                            .clip(RoundedCornerShape(23.dp))
-                            .background(White.copy(alpha = 0.10f))
-                            .border(1.dp, White.copy(alpha = 0.85f), RoundedCornerShape(23.dp))
-                            .zIndex(1f).pointerInput(selected, slot) {
-                                detectDragGestures(
-                                    onDragStart = { dragDistance = 0f },
-                                    onDrag = { change, amount ->
-                                        change.consume()
-                                        dragDistance = (dragDistance + amount.x).coerceIn(-size.width.toFloat(), size.width.toFloat())
-                                    },
-                                    onDragEnd = {
-                                        val step = with(density) { slot.toPx() }
-                                        val move = if (step > 0f) (dragDistance / step).roundToInt() else 0
-                                        val next = (selectedIndex + move).coerceIn(0, Tab.values().lastIndex)
-                                        dragDistance = 0f
-                                        if (next != selectedIndex) {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            onSelect(Tab.values()[next])
-                                        }
-                                    },
-                                    onDragCancel = { dragDistance = 0f }
-                                )
-                            },
-                        contentAlignment = Alignment.Center
-                    ) { }
-                    Row(Modifier.fillMaxSize().zIndex(0f), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxSize().zIndex(1f), verticalAlignment = Alignment.CenterVertically) {
                         Tab.values().forEachIndexed { index, tab ->
                             Box(
-                                Modifier.weight(1f).fillMaxHeight()
-                                    .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onSelect(tab)
-                                    },
+                                Modifier.weight(1f).fillMaxHeight().noRippleClick {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelect(tab)
+                                },
                                 contentAlignment = Alignment.Center
                             ) {
-                                if (index != selectedIndex) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Icon(tab.icon, null, tint = Muted, modifier = Modifier.size(21.dp))
-                                        Spacer(Modifier.height(3.dp))
-                                        Text(tab.title, color = Muted, fontSize = 9.sp)
-                                    }
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Icon(tab.icon, null, tint = if (index == selectedIndex) White else Muted, modifier = Modifier.size(21.dp))
+                                    Spacer(Modifier.height(3.dp))
+                                    Text(tab.title, color = if (index == selectedIndex) White else Muted, fontSize = 9.sp)
                                 }
                             }
                         }
                     }
+                    val handleOffset = if (dragging) with(density) { (animatedOffset + dragDistance.toDp()).coerceIn(0.dp, maxWidth - slot) } else animatedOffset
+                    Box(
+                        Modifier.offset(x = handleOffset).padding(5.dp)
+                            .width(slot - 10.dp).fillMaxHeight()
+                            .clip(RoundedCornerShape(23.dp))
+                            .background(White.copy(alpha = 0.13f))
+                            .border(1.dp, White.copy(alpha = 0.78f), RoundedCornerShape(23.dp))
+                            .zIndex(2f)
+                            .pointerInput(selectedIndex, maxOffsetPx) {
+                                detectDragGestures(
+                                    onDragStart = { dragging = true; dragDistance = 0f },
+                                    onDrag = { change, amount ->
+                                        change.consume()
+                                        val base = with(density) { animatedOffset.toPx() }
+                                        dragDistance = (base + dragDistance + amount.x).coerceIn(0f, maxOffsetPx) - base
+                                    },
+                                    onDragEnd = {
+                                        val absolute = (with(density) { animatedOffset.toPx() } + dragDistance).coerceIn(0f, maxOffsetPx)
+                                        val index = (absolute / with(density) { slot.toPx() }).roundToInt().coerceIn(0, Tab.values().lastIndex)
+                                        dragging = false
+                                        dragDistance = 0f
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        onSelect(Tab.values()[index])
+                                    },
+                                    onDragCancel = { dragging = false; dragDistance = 0f }
+                                )
+                            }
+                    )
                 }
             }
         }
     ) { padding ->
-        AnimatedContent(
-            targetState = selected,
-            modifier = Modifier.padding(padding),
-            transitionSpec = {
-                (fadeIn(tween(260)) + slideInHorizontally(tween(300)) { it / 7 }) togetherWith
-                    (fadeOut(tween(150)) + slideOutHorizontally(tween(220)) { -it / 12 })
-            },
-            label = "pages"
-        ) { tab ->
-            when (tab) {
-                Tab.HOME -> HomePage()
-                Tab.HOMEWORK -> HomeworkPage()
-                Tab.SCHEDULE -> SchedulePage()
-                Tab.GRADES -> GradesPage()
-                Tab.SETTINGS -> SettingsPage()
+        var swipeAmount by remember { mutableFloatStateOf(0f) }
+        Box(
+            Modifier.fillMaxSize().padding(padding).pointerInput(selected) {
+                detectHorizontalDragGestures(
+                    onHorizontalDrag = { change, amount -> change.consume(); swipeAmount += amount },
+                    onDragEnd = {
+                        if (swipeAmount < -65f && selected.ordinal < Tab.values().lastIndex) onSelect(Tab.values()[selected.ordinal + 1])
+                        else if (swipeAmount > 65f && selected.ordinal > 0) onSelect(Tab.values()[selected.ordinal - 1])
+                        swipeAmount = 0f
+                    }
+                )
+            }
+        ) {
+            AnimatedContent(
+                targetState = selected,
+                modifier = Modifier.fillMaxSize(),
+                transitionSpec = {
+                    when (transition) {
+                        PageTransition.WHEEL -> (fadeIn(tween(220)) + rotateIn(initialAngle = 75f, animationSpec = tween(330)) + scaleIn(initialScale = 0.82f, animationSpec = tween(330))) togetherWith
+                            (fadeOut(tween(150)) + rotateOut(targetAngle = -55f, animationSpec = tween(220)) + scaleOut(targetScale = 0.88f, animationSpec = tween(220)))
+                        PageTransition.SQUARE -> (fadeIn(tween(230)) + scaleIn(initialScale = 0.72f, animationSpec = spring(dampingRatio = 0.78f, stiffness = 280f))) togetherWith
+                            (fadeOut(tween(160)) + scaleOut(targetScale = 0.78f, animationSpec = tween(190)))
+                        PageTransition.FADE -> fadeIn(tween(260)) togetherWith fadeOut(tween(220))
+                    }
+                },
+                label = "pages"
+            ) { tab ->
+                when (tab) {
+                    Tab.HOME -> HomePage()
+                    Tab.HOMEWORK -> HomeworkPage()
+                    Tab.SCHEDULE -> SchedulePage()
+                    Tab.GRADES -> GradesPage()
+                    Tab.SETTINGS -> SettingsPage(themeMode, transition, onThemeChange, onTransitionChange)
+                }
             }
         }
     }
 }
+
+@Composable
+private fun Modifier.noRippleClick(onClick: () -> Unit): Modifier =
+    this.clickable(indication = null, interactionSource = remember { MutableInteractionSource() }, onClick = onClick)
 
 @Composable
 private fun PageTitle(title: String, subtitle: String? = null) {
@@ -501,16 +555,38 @@ private fun GradesPage() {
 
 
 @Composable
-private fun SettingsPage() {
-    Column(Modifier.fillMaxSize()) {
+private fun SettingsPage(
+    themeMode: AppThemeMode,
+    transition: PageTransition,
+    onThemeChange: (AppThemeMode) -> Unit,
+    onTransitionChange: (PageTransition) -> Unit
+) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         PageTitle("Настройки", "Внешний вид и поведение")
         Text("ТЕМА", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
-        listOf("Как в системе", "AMOLED").forEach { option ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 5.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, White, RoundedCornerShape(16.dp)).clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { }.padding(16.dp)) { Text(option, color = White) }
+        listOf(AppThemeMode.SYSTEM to "Как в системе", AppThemeMode.AMOLED to "AMOLED").forEach { (mode, label) ->
+            SettingOption(label = label, selected = themeMode == mode, onClick = { onThemeChange(mode) })
         }
-        Text("АНИМАЦИЯ ПЕРЕХОДОВ", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
-        listOf("Колесо", "Квадрат", "Плавное затухание").forEach { option ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 5.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, White, RoundedCornerShape(16.dp)).clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { }.padding(16.dp)) { Text(option, color = White) }
+        Text("АНИМАЦИЯ ПЕРЕХОДОВ", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 16.dp))
+        listOf(PageTransition.WHEEL to "Колесо", PageTransition.SQUARE to "Квадрат", PageTransition.FADE to "Плавное затухание").forEach { (mode, label) ->
+            SettingOption(label = label, selected = transition == mode, onClick = { onTransitionChange(mode) })
         }
+        Text("Настройки сохраняются автоматически.", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 18.dp))
+    }
+}
+
+@Composable
+private fun SettingOption(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 5.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (selected) White.copy(alpha = 0.10f) else Panel)
+            .border(1.dp, if (selected) White else Muted.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+            .noRippleClick(onClick)
+            .padding(horizontal = 16.dp, vertical = 17.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, color = White, modifier = Modifier.weight(1f), fontSize = 14.sp)
+        if (selected) Icon(Icons.Default.Check, contentDescription = "Выбрано", tint = White)
     }
 }
