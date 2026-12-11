@@ -52,7 +52,7 @@ private val Panel @Composable get() = LocalPalette.current.panel
 private val Panel2 @Composable get() = LocalPalette.current.panel2
 private val White @Composable get() = LocalPalette.current.foreground
 private val Muted @Composable get() = LocalPalette.current.muted
-private enum class AppThemeMode { SYSTEM, AMOLED }
+private enum class AppThemeMode { SYSTEM, LIGHT, DARK }
 private enum class PageTransition { WHEEL, SQUARE, FADE }
 
 class MainActivity : ComponentActivity() {
@@ -85,7 +85,7 @@ private fun DnevnikApp() {
     var showPreview by remember { mutableStateOf(false) }
     var hasConfirmedLogin by remember { mutableStateOf(prefs.getBoolean("portal_login_confirmed", false)) }
     var showPortalLogin by remember { mutableStateOf(false) }
-    val palette = if (themeMode == AppThemeMode.AMOLED || systemDark) DarkPalette else LightPalette
+    val palette = when (themeMode) { AppThemeMode.SYSTEM -> if (systemDark) DarkPalette else LightPalette; AppThemeMode.LIGHT -> LightPalette; AppThemeMode.DARK -> DarkPalette }
     MaterialTheme(colorScheme = if (palette == DarkPalette) darkColorScheme(
         background = palette.background, surface = palette.panel, onBackground = palette.foreground,
         onSurface = palette.foreground, primary = palette.foreground, onPrimary = palette.background
@@ -367,25 +367,38 @@ private fun HomePage() {
     val tasks = listOf("Математика" to "Номер 428, 430", "Русский язык" to "Упражнение 156", "История" to "Прочитать параграф 12")
     var opened by remember { mutableStateOf<Pair<String, String>?>(null) }
     val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
+    val bubblePop = remember { Animatable(1f) }
     val infinite = rememberInfiniteTransition(label = "floating-bubbles")
     val bob0 by infinite.animateFloat(-8f, 9f, infiniteRepeatable(tween(2300, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "bubble-0")
     val bob1 by infinite.animateFloat(7f, -10f, infiniteRepeatable(tween(2700, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "bubble-1")
     val bob2 by infinite.animateFloat(-6f, 11f, infiniteRepeatable(tween(2100, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "bubble-2")
+    LaunchedEffect(opened) {
+        if (opened != null) {
+            bubblePop.snapTo(0.82f)
+            bubblePop.animateTo(1.08f, spring(dampingRatio = 0.48f, stiffness = 420f))
+            bubblePop.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 360f))
+        } else bubblePop.snapTo(1f)
+    }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             Spacer(Modifier.height(28.dp))
             Text("Добрый вечер", color = White, fontSize = 29.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.CenterHorizontally))
             Spacer(Modifier.height(22.dp))
-            Text(
-                "20:08",
-                color = White,
-                fontSize = 76.sp,
-                fontWeight = FontWeight.Light,
-                letterSpacing = (-4).sp,
-                modifier = Modifier.align(Alignment.CenterHorizontally).graphicsLayer { scaleX = 1.28f }
-            )
+            var clockText by remember { mutableStateOf(java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))) }
+            var dateText by remember { mutableStateOf(java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEEE  •  d MMMM", java.util.Locale("ru"))).uppercase(java.util.Locale("ru"))) }
+            LaunchedEffect(Unit) {
+                while (true) {
+                    clockText = java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+                    dateText = java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEEE  •  d MMMM", java.util.Locale("ru"))).uppercase(java.util.Locale("ru"))
+                    delay(1000)
+                }
+            }
+            AnimatedContent(clockText, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) }, label = "clock-digits") { time ->
+                Text(time, color = White, fontSize = 88.sp, fontWeight = FontWeight.ExtraLight, letterSpacing = (-5).sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().graphicsLayer { scaleX = 1.42f })
+            }
             Spacer(Modifier.height(10.dp))
-            Text("ПЯТНИЦА  •  11 ДЕКАБРЯ", color = Muted, fontSize = 11.sp, letterSpacing = 2.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+            Text(dateText, color = Muted, fontSize = 11.sp, letterSpacing = 2.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
             Spacer(Modifier.height(38.dp))
             Text("БЫСТРЫЙ ДОСТУП К ДЗ", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp, modifier = Modifier.padding(horizontal = 22.dp))
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 18.dp, vertical = 16.dp)) {
@@ -397,10 +410,13 @@ private fun HomePage() {
                     val size = if (index == 0) bubbleSize * 1.12f else bubbleSize
                     Column(
                         Modifier.offset(x, y + bob[index].dp).size(size)
+                            .graphicsLayer { scaleX = bubblePop.value; scaleY = bubblePop.value }
                             .clip(CircleShape)
                             .background(if (index == 1) Color(0xFFE9E9E9) else White)
                             .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                                if (vibrator?.hasVibrator() == true) vibrator.vibrate(VibrationEffect.createOneShot(42, 190))
                                 opened = task
                             }
                             .padding(13.dp),
@@ -559,7 +575,7 @@ private fun SettingsPage(
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         PageTitle("Настройки", "Внешний вид и поведение")
         Text("ТЕМА", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
-        listOf(AppThemeMode.SYSTEM to "Как в системе", AppThemeMode.AMOLED to "AMOLED").forEach { (mode, label) ->
+        listOf(AppThemeMode.SYSTEM to "Как в системе", AppThemeMode.LIGHT to "Светлая", AppThemeMode.DARK to "Тёмная (AMOLED)").forEach { (mode, label) ->
             SettingOption(label = label, selected = themeMode == mode, onClick = { onThemeChange(mode) })
         }
         Text("АНИМАЦИЯ ПЕРЕХОДОВ", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 16.dp))
