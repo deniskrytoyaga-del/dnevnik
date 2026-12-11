@@ -430,7 +430,15 @@ private fun HomeworkPage() {
         PageTitle("Домашние задания", "Все задания по неделям")
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             weeks.forEachIndexed { i, label ->
-                FilterChip(selected = week == i, onClick = { week = i }, label = { Text(label) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = White, selectedLabelColor = Black, labelColor = White))
+                Box(
+                    Modifier.clip(RoundedCornerShape(18.dp))
+                        .background(Black)
+                        .border(1.dp, if (week == i) White else Muted.copy(alpha = 0.55f), RoundedCornerShape(18.dp))
+                        .clickable { week = i }
+                        .padding(horizontal = 15.dp, vertical = 10.dp)
+                ) {
+                    Text(label, color = White, fontSize = 12.sp, fontWeight = if (week == i) FontWeight.Bold else FontWeight.Normal)
+                }
             }
         }
         LazyColumn(contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
