@@ -63,9 +63,10 @@ private fun DnevnikApp() {
     var selected by remember { mutableStateOf(Tab.HOME) }
     var showAuthNotice by remember { mutableStateOf(false) }
     var showPreview by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("dnevnik_state", Context.MODE_PRIVATE) }
+    var hasConfirmedLogin by remember { mutableStateOf(prefs.getBoolean("portal_login_confirmed", false)) }
     var showPortalLogin by remember { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) { delay(1050); showSplash = false }
 
     MaterialTheme(colorScheme = darkColorScheme(
         background = Black, surface = Panel, onBackground = White,
@@ -78,8 +79,15 @@ private fun DnevnikApp() {
                 label = "splash"
             ) { splash ->
                 if (splash) SplashScreen()
-                else if (showPreview) MainShell(selected, { selected = it })
-                else if (showPortalLogin) PortalLoginScreen(onBack = { showPortalLogin = false })
+                else if (showPreview || hasConfirmedLogin) MainShell(selected, { selected = it })
+                else if (showPortalLogin) PortalLoginScreen(
+                    onBack = { showPortalLogin = false },
+                    onContinue = {
+                        prefs.edit().putBoolean("portal_login_confirmed", true).apply()
+                        hasConfirmedLogin = true
+                        showPortalLogin = false
+                    }
+                )
                 else LoginScreen(onLogin = { showPortalLogin = true }, onPreview = { showPreview = true })
             }
         }
@@ -159,7 +167,7 @@ private fun LoginScreen(onLogin: () -> Unit, onPreview: () -> Unit) {
 
 
 @Composable
-private fun PortalLoginScreen(onBack: () -> Unit) {
+private fun PortalLoginScreen(onBack: () -> Unit, onContinue: () -> Unit) {
     BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize().background(Black)) {
         Row(
@@ -168,7 +176,8 @@ private fun PortalLoginScreen(onBack: () -> Unit) {
         ) {
             TextButton(onClick = onBack) { Text("‹ Назад", color = White) }
             Spacer(Modifier.width(8.dp))
-            Text("Официальный вход", color = White, fontWeight = FontWeight.Bold)
+            Text("Официальный вход", color = White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            TextButton(onClick = onContinue) { Text("Я вошёл — продолжить", color = White) }
         }
         Text(
             "Авторизация проходит на edu.gounn.ru и Госуслугах. Приложение не запрашивает и не считывает пароль.",
