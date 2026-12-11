@@ -60,6 +60,10 @@ private enum class Tab(val title: String, val icon: androidx.compose.ui.graphics
 @Composable
 private fun DnevnikApp() {
     var showSplash by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        delay(1400)
+        showSplash = false
+    }
     var selected by remember { mutableStateOf(Tab.HOME) }
     var showAuthNotice by remember { mutableStateOf(false) }
     var showPreview by remember { mutableStateOf(false) }
