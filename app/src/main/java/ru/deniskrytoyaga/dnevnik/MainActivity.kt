@@ -338,28 +338,16 @@ private fun MainShell(
                 modifier = Modifier.fillMaxSize(),
                 transitionSpec = {
                     when (transition) {
-                        PageTransition.WHEEL -> (fadeIn(tween(220)) + slideInHorizontally(tween(330)) { it / 2 } + scaleIn(initialScale = 0.82f, animationSpec = tween(330))) togetherWith
-                            (fadeOut(tween(150)) + slideOutHorizontally(tween(220)) { -it / 3 } + scaleOut(targetScale = 0.88f, animationSpec = tween(220)))
-                        PageTransition.SQUARE -> (fadeIn(tween(230)) + scaleIn(initialScale = 0.72f, animationSpec = spring(dampingRatio = 0.78f, stiffness = 280f))) togetherWith
-                            (fadeOut(tween(160)) + scaleOut(targetScale = 0.78f, animationSpec = tween(190)))
-                        PageTransition.FADE -> fadeIn(tween(260)) togetherWith fadeOut(tween(220))
+                        PageTransition.WHEEL -> (fadeIn(tween(120)) + slideInHorizontally(tween(160)) { it / 5 } + scaleIn(initialScale = 0.97f, animationSpec = tween(160))) togetherWith
+                            (fadeOut(tween(100)) + slideOutHorizontally(tween(140)) { -it / 6 } + scaleOut(targetScale = 0.98f, animationSpec = tween(140)))
+                        PageTransition.SQUARE -> (fadeIn(tween(150)) + scaleIn(initialScale = 0.90f, animationSpec = tween(170))) togetherWith
+                            (fadeOut(tween(120)) + scaleOut(targetScale = 0.92f, animationSpec = tween(150)))
+                        PageTransition.FADE -> fadeIn(tween(150)) togetherWith fadeOut(tween(120))
                     }
                 },
                 label = "pages"
             ) { tab ->
-                val pageTransitionState = this.transition
-                val rotationY by pageTransitionState.animateFloat(label = "3d-page-rotation") { state ->
-                    if (state == androidx.compose.animation.EnterExitState.Visible) 0f
-                    else if (transition == PageTransition.SQUARE) {
-                        if (tab.ordinal < selected.ordinal) 90f else -90f
-                    } else if (transition == PageTransition.WHEEL) {
-                        if (tab.ordinal < selected.ordinal) 180f else -180f
-                    } else 0f
-                }
-                Box(Modifier.fillMaxSize().graphicsLayer {
-                    this.rotationY = rotationY
-                    cameraDistance = 26f * density
-                }) {
+                Box(Modifier.fillMaxSize()) {
                     when (tab) {
                         Tab.HOME -> HomePage()
                         Tab.HOMEWORK -> HomeworkPage()
@@ -537,22 +525,21 @@ private fun SchedulePage() {
     val lessons = listOf("Алгебра" to "08:30 — 09:15", "Русский язык" to "09:25 — 10:10", "История" to "10:25 — 11:10", "Физкультура" to "11:25 — 12:10", "Английский язык" to "12:25 — 13:10")
     Column(Modifier.fillMaxSize()) {
         PageTitle("Расписание", "Выбери день недели")
-        // Верхняя док-панель дней — единый контур и свободно перетаскиваемый овал.
         val haptic = LocalHapticFeedback.current
-        BoxWithConstraints(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)
-        ) {
+        val scope = rememberCoroutineScope()
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)) {
             val slot = maxWidth / days.size
             val density = LocalDensity.current
+            val slotPx = with(density) { slot.toPx() }
             val maxOffsetPx = with(density) { (maxWidth - slot).toPx() }
-            val targetOffset = slot * selectedDay
-            val animatedOffset by animateDpAsState(
-                targetValue = targetOffset,
-                animationSpec = spring(dampingRatio = 0.78f, stiffness = 520f),
-                label = "schedule-dock-slide"
-            )
-            var dragDistance by remember { mutableFloatStateOf(0f) }
+            val offset = remember { Animatable(slotPx * selectedDay) }
             var dragging by remember { mutableStateOf(false) }
+            var lastHapticIndex by remember { mutableIntStateOf(selectedDay) }
+
+            LaunchedEffect(slotPx, maxOffsetPx) {
+                offset.snapTo((slotPx * selectedDay).coerceIn(0f, maxOffsetPx))
+            }
+
             Box(
                 Modifier.fillMaxWidth().height(56.dp)
                     .clip(RoundedCornerShape(22.dp))
@@ -563,8 +550,10 @@ private fun SchedulePage() {
                     days.forEachIndexed { i, day ->
                         Box(
                             Modifier.weight(1f).fillMaxHeight().noRippleClick {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 selectedDay = i
+                                lastHapticIndex = i
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                scope.launch { offset.animateTo(slotPx * i, spring(dampingRatio = 0.78f, stiffness = 650f)) }
                             },
                             contentAlignment = Alignment.Center
                         ) {
@@ -573,34 +562,45 @@ private fun SchedulePage() {
                         }
                     }
                 }
-                val handleOffset = if (dragging)
-                    with(density) { (animatedOffset + dragDistance.toDp()).coerceIn(0.dp, this@BoxWithConstraints.maxWidth - slot) }
-                else animatedOffset
                 Box(
-                    Modifier.offset(x = handleOffset).padding(4.dp)
+                    Modifier.offset(x = with(density) { offset.value.toDp() }).padding(4.dp)
                         .width(slot - 8.dp).fillMaxHeight()
                         .clip(RoundedCornerShape(18.dp))
                         .background(White.copy(alpha = 0.13f))
                         .border(1.dp, White.copy(alpha = 0.8f), RoundedCornerShape(18.dp))
                         .zIndex(2f)
-                        .pointerInput(selectedDay, maxOffsetPx) {
+                        .pointerInput(slotPx, maxOffsetPx) {
                             detectDragGestures(
-                                onDragStart = { dragging = true; dragDistance = 0f },
+                                onDragStart = {
+                                    dragging = true
+                                    lastHapticIndex = (offset.value / slotPx).roundToInt().coerceIn(0, days.lastIndex)
+                                    scope.launch { offset.stop() }
+                                },
                                 onDrag = { change, amount ->
                                     change.consume()
-                                    val base = with(density) { animatedOffset.toPx() }
-                                    dragDistance = (base + dragDistance + amount.x).coerceIn(0f, maxOffsetPx) - base
+                                    val next = (offset.value + amount.x).coerceIn(0f, maxOffsetPx)
+                                    offset.snapTo(next)
+                                    val crossedIndex = (next / slotPx).roundToInt().coerceIn(0, days.lastIndex)
+                                    if (crossedIndex != lastHapticIndex) {
+                                        lastHapticIndex = crossedIndex
+                                        selectedDay = crossedIndex
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
                                 },
                                 onDragEnd = {
-                                    val absolute = (with(density) { animatedOffset.toPx() } + dragDistance)
-                                        .coerceIn(0f, maxOffsetPx)
-                                    selectedDay = (absolute / with(density) { slot.toPx() })
-                                        .roundToInt().coerceIn(0, days.lastIndex)
+                                    val index = (offset.value / slotPx).roundToInt().coerceIn(0, days.lastIndex)
+                                    selectedDay = index
                                     dragging = false
-                                    dragDistance = 0f
+                                    scope.launch {
+                                        offset.animateTo(index * slotPx, spring(dampingRatio = 0.72f, stiffness = 700f))
+                                    }
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 },
-                                onDragCancel = { dragging = false; dragDistance = 0f }
+                                onDragCancel = {
+                                    dragging = false
+                                    val index = selectedDay.coerceIn(0, days.lastIndex)
+                                    scope.launch { offset.animateTo(index * slotPx, spring(dampingRatio = 0.72f, stiffness = 700f)) }
+                                }
                             )
                         }
                 )
