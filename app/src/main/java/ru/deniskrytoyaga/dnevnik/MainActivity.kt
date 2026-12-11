@@ -74,67 +74,61 @@ private enum class Tab(val title: String, val icon: androidx.compose.ui.graphics
 
 @Composable
 private fun DnevnikApp() {
-    var showSplash by remember { mutableStateOf(true) }
-    LaunchedEffect(Unit) {
-        delay(1400)
-        showSplash = false
-    }
-    var selected by remember { mutableStateOf(Tab.HOME) }
-    val systemDark = isSystemInDarkTheme()
-    var themeMode by remember { mutableStateOf(runCatching { AppThemeMode.valueOf(prefsTheme(context)) }.getOrDefault(AppThemeMode.SYSTEM)) }
-    var pageTransition by remember { mutableStateOf(runCatching { PageTransition.valueOf(prefsTransition(context)) }.getOrDefault(PageTransition.WHEEL)) }
-    var showPreview by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("dnevnik_state", Context.MODE_PRIVATE) }
+    var showSplash by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) { delay(1400); showSplash = false }
+    var selected by remember { mutableStateOf(Tab.HOME) }
+    val systemDark = isSystemInDarkTheme()
+    var themeMode by remember { mutableStateOf(runCatching { AppThemeMode.valueOf(prefs.getString("theme_mode", "SYSTEM") ?: "SYSTEM") }.getOrDefault(AppThemeMode.SYSTEM)) }
+    var pageTransition by remember { mutableStateOf(runCatching { PageTransition.valueOf(prefs.getString("page_transition", "WHEEL") ?: "WHEEL") }.getOrDefault(PageTransition.WHEEL)) }
+    var showPreview by remember { mutableStateOf(false) }
     var hasConfirmedLogin by remember { mutableStateOf(prefs.getBoolean("portal_login_confirmed", false)) }
     var showPortalLogin by remember { mutableStateOf(false) }
-
-    MaterialTheme(colorScheme = darkColorScheme(
-        background = Black, surface = Panel, onBackground = White,
-        onSurface = White, primary = White, onPrimary = Black
+    val palette = if (themeMode == AppThemeMode.AMOLED || systemDark) DarkPalette else LightPalette
+    MaterialTheme(colorScheme = if (palette == DarkPalette) darkColorScheme(
+        background = palette.background, surface = palette.panel, onBackground = palette.foreground,
+        onSurface = palette.foreground, primary = palette.foreground, onPrimary = palette.background
+    ) else lightColorScheme(
+        background = palette.background, surface = palette.panel, onBackground = palette.foreground,
+        onSurface = palette.foreground, primary = palette.foreground, onPrimary = palette.background
     )) {
-        val palette = if (themeMode == AppThemeMode.AMOLED || systemDark) DarkPalette else LightPalette
         CompositionLocalProvider(LocalPalette provides palette) {
-        Surface(Modifier.fillMaxSize(), color = palette.background) {
-            AnimatedContent(
-                targetState = showSplash,
-                transitionSpec = { fadeIn(tween(280)) togetherWith fadeOut(tween(220)) },
-                label = "splash"
-            ) { splash ->
-                if (splash) SplashScreen()
-                else if (showPreview || hasConfirmedLogin) MainShell(
-                    selected = selected,
-                    onSelect = { selected = it },
-                    themeMode = themeMode,
-                    transition = pageTransition,
-                    onThemeChange = { mode ->
-                        themeMode = mode
-                        prefs(context).edit().putString("theme_mode", mode.name).apply()
-                    },
-                    onTransitionChange = { transition ->
-                        pageTransition = transition
-                        prefs(context).edit().putString("page_transition", transition.name).apply()
-                    }
-                )
-                else if (showPortalLogin) PortalLoginScreen(
-                    onBack = { showPortalLogin = false },
-                    onContinue = {
-                        prefs.edit().putBoolean("portal_login_confirmed", true).apply()
-                        hasConfirmedLogin = true
-                        showPortalLogin = false
-                    }
-                )
-                else LoginScreen(onLogin = { showPortalLogin = true }, onPreview = { showPreview = true })
+            Surface(Modifier.fillMaxSize(), color = palette.background) {
+                AnimatedContent(
+                    targetState = showSplash,
+                    transitionSpec = { fadeIn(tween(280)) togetherWith fadeOut(tween(220)) },
+                    label = "splash"
+                ) { splash ->
+                    if (splash) SplashScreen()
+                    else if (showPreview || hasConfirmedLogin) MainShell(
+                        selected = selected,
+                        onSelect = { selected = it },
+                        themeMode = themeMode,
+                        transition = pageTransition,
+                        onThemeChange = { mode ->
+                            themeMode = mode
+                            prefs.edit().putString("theme_mode", mode.name).apply()
+                        },
+                        onTransitionChange = { value ->
+                            pageTransition = value
+                            prefs.edit().putString("page_transition", value.name).apply()
+                        }
+                    )
+                    else if (showPortalLogin) PortalLoginScreen(
+                        onBack = { showPortalLogin = false },
+                        onContinue = {
+                            prefs.edit().putBoolean("portal_login_confirmed", true).apply()
+                            hasConfirmedLogin = true
+                            showPortalLogin = false
+                        }
+                    )
+                    else LoginScreen(onLogin = { showPortalLogin = true }, onPreview = { showPreview = true })
+                }
             }
-        }
         }
     }
 }
-
-private fun prefs(context: Context) = context.getSharedPreferences("dnevnik_state", Context.MODE_PRIVATE)
-private fun prefsTheme(context: Context) = prefs(context).getString("theme_mode", "SYSTEM") ?: "SYSTEM"
-private fun prefsTransition(context: Context) = prefs(context).getString("page_transition", "WHEEL") ?: "WHEEL"
-
 @Composable
 private fun SplashScreen() {
     val infinite = rememberInfiniteTransition(label = "logo")
