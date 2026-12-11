@@ -60,7 +60,7 @@ private enum class Tab(val title: String, val icon: androidx.compose.ui.graphics
     HOME("Главная", Icons.Default.Home),
     HOMEWORK("ДЗ", Icons.Default.MenuBook),
     SCHEDULE("Расписание", Icons.Default.CalendarMonth),
-    GRADES("Оценки", Icons.Default.BarChart)
+    GRADES("Оценки", Icons.Default.BarChart), SETTINGS("Настройки", Icons.Default.Settings)
 }
 
 @Composable
