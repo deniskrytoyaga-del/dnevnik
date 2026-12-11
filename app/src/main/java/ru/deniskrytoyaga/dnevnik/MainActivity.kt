@@ -337,7 +337,7 @@ private fun MainShell(
             ) { tab ->
                 val pageTransitionState = this.transition
                 val rotationY by pageTransitionState.animateFloat(label = "3d-page-rotation") { state ->
-                    if (state == tab) 0f
+                    if (state == androidx.compose.animation.EnterExitState.Visible) 0f
                     else if (transition == PageTransition.SQUARE) {
                         if (tab.ordinal < selected.ordinal) 90f else -90f
                     } else if (transition == PageTransition.WHEEL) {
