@@ -71,7 +71,6 @@ private fun DnevnikApp() {
         showSplash = false
     }
     var selected by remember { mutableStateOf(Tab.HOME) }
-    var showAuthNotice by remember { mutableStateOf(false) }
     var showPreview by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("dnevnik_state", Context.MODE_PRIVATE) }
@@ -101,19 +100,7 @@ private fun DnevnikApp() {
                 else LoginScreen(onLogin = { showPortalLogin = true }, onPreview = { showPreview = true })
             }
         }
-        if (showAuthNotice) {
-            AlertDialog(
-                onDismissRequest = { showAuthNotice = false },
-                containerColor = Panel2,
-                title = { Text("Авторизация пока не подключена", color = White) },
-                text = { Text("Для настоящего входа через Госуслуги нужна официальная регистрация приложения в ЕСИА и подтверждённая схема интеграции ЭлЖур. Сейчас кнопка не отправляет данные и не имитирует вход.", color = White) },
-                confirmButton = {
-                    TextButton(onClick = { showAuthNotice = false }) {
-                        Text("Понятно", color = White)
-                    }
-                }
-            )
-        }
+
     }
 }
 
