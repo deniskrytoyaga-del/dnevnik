@@ -323,7 +323,7 @@ private fun MainShell(
                         }
                     }
                     Box(
-                        Modifier.offset(x = with(density) { navOffset.value.toDp() }, y = 0.dp)
+                        Modifier.offset(x = with(density) { (if (dragging) dragPositionPx else navOffset.value).toDp() }, y = 0.dp)
                             .padding(horizontal = 5.dp)
                             .width(slot - 10.dp)
                             .height(58.dp)
