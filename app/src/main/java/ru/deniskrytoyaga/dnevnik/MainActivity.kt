@@ -270,7 +270,7 @@ private fun MainShell(
                         Tab.values().forEachIndexed { index, tab ->
                             Box(
                                 Modifier.weight(1f).fillMaxHeight().noRippleClick {
-                                    if (hapticsEnabled) if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onSelect(tab)
                                 },
                                 contentAlignment = Alignment.Center
@@ -304,7 +304,7 @@ private fun MainShell(
                                         val index = (absolute / with(density) { slot.toPx() }).roundToInt().coerceIn(0, Tab.values().lastIndex)
                                         dragging = false
                                         dragDistance = 0f
-                                        if (hapticsEnabled) if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         onSelect(Tab.values()[index])
                                     },
                                     onDragCancel = { dragging = false; dragDistance = 0f }
