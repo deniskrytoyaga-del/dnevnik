@@ -600,12 +600,12 @@ private fun SchedulePage() {
                                 onDrag = { change, amount ->
                                     change.consume()
                                     val next = (offset.value + amount.x).coerceIn(0f, maxOffsetPx)
-                                    offset.snapTo(next)
+                                    scope.launch { offset.snapTo(next) }
                                     val crossedIndex = (next / slotPx).roundToInt().coerceIn(0, days.lastIndex)
                                     if (crossedIndex != lastHapticIndex) {
                                         lastHapticIndex = crossedIndex
                                         selectedDay = crossedIndex
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     }
                                 },
                                 onDragEnd = {
@@ -615,7 +615,7 @@ private fun SchedulePage() {
                                     scope.launch {
                                         offset.animateTo(index * slotPx, spring(dampingRatio = 0.72f, stiffness = 700f))
                                     }
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 },
                                 onDragCancel = {
                                     dragging = false
