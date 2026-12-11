@@ -47,11 +47,11 @@ private data class AppPalette(val background: Color, val panel: Color, val panel
 private val DarkPalette = AppPalette(Color(0xFF000000), Color(0xFF101010), Color(0xFF191919), Color.White, Color(0xFF929292))
 private val LightPalette = AppPalette(Color(0xFFF4F4F4), Color.White, Color(0xFFE9E9E9), Color(0xFF111111), Color(0xFF777777))
 private val LocalPalette = compositionLocalOf { DarkPalette }
-private val Black get() = LocalPalette.current.background
-private val Panel get() = LocalPalette.current.panel
-private val Panel2 get() = LocalPalette.current.panel2
-private val White get() = LocalPalette.current.foreground
-private val Muted get() = LocalPalette.current.muted
+private val Black @Composable get() = LocalPalette.current.background
+private val Panel @Composable get() = LocalPalette.current.panel
+private val Panel2 @Composable get() = LocalPalette.current.panel2
+private val White @Composable get() = LocalPalette.current.foreground
+private val Muted @Composable get() = LocalPalette.current.muted
 private enum class AppThemeMode { SYSTEM, AMOLED }
 private enum class PageTransition { WHEEL, SQUARE, FADE }
 
@@ -245,7 +245,8 @@ private fun MainShell(
                 Modifier.fillMaxWidth().background(Black).navigationBarsPadding()
                     .padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 12.dp)
             ) {
-                val slot = maxWidth / Tab.values().size
+                val navWidth = maxWidth
+                val slot = navWidth / Tab.values().size
                 val density = LocalDensity.current
                 val selectedIndex = Tab.values().indexOf(selected).coerceAtLeast(0)
                 val maxOffsetPx = with(density) { (maxWidth - slot).toPx() }
@@ -275,7 +276,7 @@ private fun MainShell(
                             }
                         }
                     }
-                    val handleOffset = if (dragging) with(density) { (animatedOffset + dragDistance.toDp()).coerceIn(0.dp, maxWidth - slot) } else animatedOffset
+                    val handleOffset = if (dragging) with(density) { (animatedOffset + dragDistance.toDp()).coerceIn(0.dp, navWidth - slot) } else animatedOffset
                     Box(
                         Modifier.offset(x = handleOffset).padding(5.dp)
                             .width(slot - 10.dp).fillMaxHeight()
