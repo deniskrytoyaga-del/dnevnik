@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 private val Black = Color(0xFF000000)
 private val Panel = Color(0xFF101010)
