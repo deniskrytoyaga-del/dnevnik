@@ -41,12 +41,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 private data class AppPalette(val background: Color, val panel: Color, val panel2: Color, val foreground: Color, val muted: Color)
 private val DarkPalette = AppPalette(Color(0xFF000000), Color(0xFF101010), Color(0xFF191919), Color.White, Color(0xFF929292))
 private val LightPalette = AppPalette(Color(0xFFF4F4F4), Color.White, Color(0xFFE9E9E9), Color(0xFF111111), Color(0xFF777777))
 private val LocalPalette = compositionLocalOf { DarkPalette }
+private val LocalHapticsEnabled = compositionLocalOf { true }
 private val Black @Composable get() = LocalPalette.current.background
 private val Panel @Composable get() = LocalPalette.current.panel
 private val Panel2 @Composable get() = LocalPalette.current.panel2
@@ -82,6 +84,7 @@ private fun DnevnikApp() {
     val systemDark = isSystemInDarkTheme()
     var themeMode by remember { mutableStateOf(runCatching { AppThemeMode.valueOf(prefs.getString("theme_mode", "SYSTEM") ?: "SYSTEM") }.getOrDefault(AppThemeMode.SYSTEM)) }
     var pageTransition by remember { mutableStateOf(runCatching { PageTransition.valueOf(prefs.getString("page_transition", "WHEEL") ?: "WHEEL") }.getOrDefault(PageTransition.WHEEL)) }
+    var hapticsEnabled by remember { mutableStateOf(prefs.getBoolean("haptics_enabled", true)) }
     var showPreview by remember { mutableStateOf(false) }
     var hasConfirmedLogin by remember { mutableStateOf(prefs.getBoolean("portal_login_confirmed", false)) }
     var showPortalLogin by remember { mutableStateOf(false) }
@@ -93,7 +96,7 @@ private fun DnevnikApp() {
         background = palette.background, surface = palette.panel, onBackground = palette.foreground,
         onSurface = palette.foreground, primary = palette.foreground, onPrimary = palette.background
     )) {
-        CompositionLocalProvider(LocalPalette provides palette) {
+        CompositionLocalProvider(LocalPalette provides palette, LocalHapticsEnabled provides hapticsEnabled) {
             Surface(Modifier.fillMaxSize(), color = palette.background) {
                 AnimatedContent(
                     targetState = showSplash,
@@ -106,6 +109,8 @@ private fun DnevnikApp() {
                         onSelect = { selected = it },
                         themeMode = themeMode,
                         transition = pageTransition,
+                        hapticsEnabled = hapticsEnabled,
+                        onHapticsChange = { enabled -> hapticsEnabled = enabled; prefs.edit().putBoolean("haptics_enabled", enabled).apply() },
                         onThemeChange = { mode ->
                             themeMode = mode
                             prefs.edit().putString("theme_mode", mode.name).apply()
@@ -235,7 +240,9 @@ private fun MainShell(
     themeMode: AppThemeMode,
     transition: PageTransition,
     onThemeChange: (AppThemeMode) -> Unit,
-    onTransitionChange: (PageTransition) -> Unit
+    onTransitionChange: (PageTransition) -> Unit,
+    hapticsEnabled: Boolean,
+    onHapticsChange: (Boolean) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
     Scaffold(
@@ -263,7 +270,7 @@ private fun MainShell(
                         Tab.values().forEachIndexed { index, tab ->
                             Box(
                                 Modifier.weight(1f).fillMaxHeight().noRippleClick {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    if (hapticsEnabled) if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onSelect(tab)
                                 },
                                 contentAlignment = Alignment.Center
@@ -297,7 +304,7 @@ private fun MainShell(
                                         val index = (absolute / with(density) { slot.toPx() }).roundToInt().coerceIn(0, Tab.values().lastIndex)
                                         dragging = false
                                         dragDistance = 0f
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        if (hapticsEnabled) if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         onSelect(Tab.values()[index])
                                     },
                                     onDragCancel = { dragging = false; dragDistance = 0f }
@@ -310,6 +317,12 @@ private fun MainShell(
     ) { padding ->
         var swipeAmount by remember { mutableFloatStateOf(0f) }
         var swipeCommitted by remember { mutableStateOf(false) }
+        var pageContentVisible by remember { mutableStateOf(true) }
+        LaunchedEffect(selected) {
+            pageContentVisible = false
+            delay(65)
+            pageContentVisible = true
+        }
         Box(
             Modifier.fillMaxSize().padding(padding).pointerInput(selected) {
                 detectHorizontalDragGestures(
@@ -334,7 +347,7 @@ private fun MainShell(
             }
         ) {
             AnimatedContent(
-                targetState = selected,
+                targetState = selected to pageContentVisible,
                 modifier = Modifier.fillMaxSize(),
                 transitionSpec = {
                     when (transition) {
@@ -346,15 +359,21 @@ private fun MainShell(
                     }
                 },
                 label = "pages"
-            ) { tab ->
-                Box(Modifier.fillMaxSize()) {
+            ) { (tab, visible) ->
+                if (!visible) {
+                    Box(Modifier.fillMaxSize())
+                } else {
+                Box(Modifier.fillMaxSize().animateEnterExit(
+                    enter = fadeIn(tween(190)) + slideInVertically(tween(240, easing = FastOutSlowInEasing)) { it / 7 }
+                )) {
                     when (tab) {
                         Tab.HOME -> HomePage()
                         Tab.HOMEWORK -> HomeworkPage()
                         Tab.SCHEDULE -> SchedulePage()
                         Tab.GRADES -> GradesPage()
-                        Tab.SETTINGS -> SettingsPage(themeMode, transition, onThemeChange, onTransitionChange)
+                        Tab.SETTINGS -> SettingsPage(themeMode, transition, onThemeChange, onTransitionChange, hapticsEnabled, onHapticsChange)
                     }
+                }
                 }
             }
         }
@@ -381,6 +400,7 @@ private fun HomePage() {
     val tasks = listOf("Математика" to "Номер 428, 430", "Русский язык" to "Упражнение 156", "История" to "Прочитать параграф 12")
     var opened by remember { mutableStateOf<Pair<String, String>?>(null) }
     val haptic = LocalHapticFeedback.current
+    val hapticsEnabled = LocalHapticsEnabled.current
     val context = LocalContext.current
     val bubblePop = remember { Animatable(1f) }
     val infinite = rememberInfiniteTransition(label = "floating-bubbles")
@@ -428,7 +448,7 @@ private fun HomePage() {
                             .clip(CircleShape)
                             .background(if (index == 1) Color(0xFFE9E9E9) else White)
                             .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
                                 if (vibrator?.hasVibrator() == true) vibrator.vibrate(VibrationEffect.createOneShot(42, 190))
                                 opened = task
@@ -526,6 +546,7 @@ private fun SchedulePage() {
     Column(Modifier.fillMaxSize()) {
         PageTitle("Расписание", "Выбери день недели")
         val haptic = LocalHapticFeedback.current
+        val hapticsEnabled = LocalHapticsEnabled.current
         val scope = rememberCoroutineScope()
         BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)) {
             val slot = maxWidth / days.size
@@ -654,13 +675,29 @@ private fun SettingsPage(
     themeMode: AppThemeMode,
     transition: PageTransition,
     onThemeChange: (AppThemeMode) -> Unit,
-    onTransitionChange: (PageTransition) -> Unit
+    onTransitionChange: (PageTransition) -> Unit,
+    hapticsEnabled: Boolean,
+    onHapticsChange: (Boolean) -> Unit
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         PageTitle("Настройки", "Внешний вид и поведение")
         Text("ТЕМА", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
         listOf(AppThemeMode.SYSTEM to "Как в системе", AppThemeMode.LIGHT to "Светлая", AppThemeMode.DARK to "Тёмная (AMOLED)").forEach { (mode, label) ->
             SettingOption(label = label, selected = themeMode == mode, onClick = { onThemeChange(mode) })
+        }
+        Text("ТАКТИЛЬНАЯ ОТДАЧА", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 16.dp))
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 5.dp)
+                .clip(RoundedCornerShape(16.dp)).background(Panel)
+                .border(1.dp, Muted.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Вибрация при касаниях", color = White, fontSize = 14.sp)
+                Text("Навигация и перетаскивание", color = Muted, fontSize = 11.sp)
+            }
+            Switch(checked = hapticsEnabled, onCheckedChange = onHapticsChange)
         }
         Text("АНИМАЦИЯ ПЕРЕХОДОВ", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 16.dp))
         listOf(PageTransition.WHEEL to "Колесо", PageTransition.SQUARE to "Квадрат", PageTransition.FADE to "Плавное затухание").forEach { (mode, label) ->
