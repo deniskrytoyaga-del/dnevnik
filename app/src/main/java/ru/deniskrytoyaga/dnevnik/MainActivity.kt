@@ -45,8 +45,8 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 private data class AppPalette(val background: Color, val panel: Color, val panel2: Color, val foreground: Color, val muted: Color)
-private val DarkPalette = AppPalette(Color(0xFF000000), Color(0xFF101010), Color(0xFF191919), Color.White, Color(0xFF929292))
-private val LightPalette = AppPalette(Color(0xFFF4F4F4), Color.White, Color(0xFFE9E9E9), Color(0xFF111111), Color(0xFF777777))
+private val DarkPalette = AppPalette(Color(0xFF000000), Color(0xCC17191D), Color(0xD923262B), Color.White, Color(0xFF9299A3))
+private val LightPalette = AppPalette(Color(0xFFF4F4F4), Color(0xDFFFFFFF), Color(0xDCE9EDF2), Color(0xFF111111), Color(0xFF777777))
 private val LocalPalette = compositionLocalOf { DarkPalette }
 private val LocalHapticsEnabled = compositionLocalOf { true }
 private val Black @Composable get() = LocalPalette.current.background
@@ -255,23 +255,43 @@ private fun MainShell(
                 val navWidth = maxWidth
                 val slot = navWidth / Tab.values().size
                 val density = LocalDensity.current
+                val scope = rememberCoroutineScope()
                 val selectedIndex = Tab.values().indexOf(selected).coerceAtLeast(0)
+                val slotPx = with(density) { slot.toPx() }
                 val maxOffsetPx = with(density) { (maxWidth - slot).toPx() }
-                val targetOffset = slot * selectedIndex
-                val animatedOffset by animateDpAsState(targetValue = targetOffset, animationSpec = spring(dampingRatio = 0.72f, stiffness = 430f), label = "nav-slide")
-                var dragDistance by remember { mutableFloatStateOf(0f) }
+                val navOffset = remember { Animatable(slotPx * selectedIndex) }
                 var dragging by remember { mutableStateOf(false) }
-                Box(
-                    Modifier.fillMaxWidth().height(68.dp)
-                        .clip(RoundedCornerShape(28.dp)).background(Black)
-                        .border(1.3.dp, White.copy(alpha = 0.9f), RoundedCornerShape(28.dp))
-                ) {
+                var lastHapticIndex by remember { mutableIntStateOf(selectedIndex) }
+
+                LaunchedEffect(slotPx, selectedIndex) {
+                    if (!dragging) {
+                        navOffset.animateTo(
+                            (slotPx * selectedIndex).coerceIn(0f, maxOffsetPx),
+                            spring(dampingRatio = 0.72f, stiffness = 520f)
+                        )
+                    }
+                }
+
+                Box(Modifier.fillMaxWidth().height(68.dp)) {
+                    // Каркас панели не обрезает индикатор: во время перетаскивания
+                    // он может выходить за верхнюю и нижнюю границы.
+                    Box(
+                        Modifier.fillMaxSize()
+                            .background(Black.copy(alpha = 0.88f), RoundedCornerShape(28.dp))
+                            .border(1.3.dp, White.copy(alpha = 0.9f), RoundedCornerShape(28.dp))
+                    )
                     Row(Modifier.fillMaxSize().zIndex(1f), verticalAlignment = Alignment.CenterVertically) {
                         Tab.values().forEachIndexed { index, tab ->
                             Box(
                                 Modifier.weight(1f).fillMaxHeight().noRippleClick {
                                     if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onSelect(tab)
+                                    scope.launch {
+                                        navOffset.animateTo(
+                                            slotPx * index,
+                                            spring(dampingRatio = 0.72f, stiffness = 520f)
+                                        )
+                                    }
                                 },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -283,31 +303,64 @@ private fun MainShell(
                             }
                         }
                     }
-                    val handleOffset = if (dragging) with(density) { (animatedOffset + dragDistance.toDp()).coerceIn(0.dp, navWidth - slot) } else animatedOffset
                     Box(
-                        Modifier.offset(x = handleOffset).padding(5.dp)
-                            .width(slot - 10.dp).fillMaxHeight()
-                            .clip(RoundedCornerShape(23.dp))
-                            .background(White.copy(alpha = 0.13f))
-                            .border(1.dp, White.copy(alpha = 0.78f), RoundedCornerShape(23.dp))
-                            .zIndex(2f)
-                            .pointerInput(selectedIndex, maxOffsetPx) {
+                        Modifier.offset(x = with(density) { navOffset.value.toDp() }, y = (-5).dp)
+                            .padding(horizontal = 5.dp)
+                            .width(slot - 10.dp)
+                            .height(78.dp)
+                            .graphicsLayer {
+                                val expansion = if (dragging) 1.10f else 1f
+                                scaleX = expansion
+                                scaleY = expansion
+                            }
+                            .clip(RoundedCornerShape(25.dp))
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(White.copy(alpha = if (dragging) 0.23f else 0.16f), White.copy(alpha = 0.07f))
+                                )
+                            )
+                            .border(1.dp, White.copy(alpha = 0.86f), RoundedCornerShape(25.dp))
+                            .zIndex(3f)
+                            .pointerInput(slotPx, maxOffsetPx) {
                                 detectDragGestures(
-                                    onDragStart = { dragging = true; dragDistance = 0f },
+                                    onDragStart = {
+                                        dragging = true
+                                        lastHapticIndex = (navOffset.value / slotPx).roundToInt().coerceIn(0, Tab.values().lastIndex)
+                                        scope.launch { navOffset.stop() }
+                                    },
                                     onDrag = { change, amount ->
                                         change.consume()
-                                        val base = with(density) { animatedOffset.toPx() }
-                                        dragDistance = (base + dragDistance + amount.x).coerceIn(0f, maxOffsetPx) - base
+                                        val next = (navOffset.value + amount.x).coerceIn(0f, maxOffsetPx)
+                                        scope.launch { navOffset.snapTo(next) }
+                                        val crossedIndex = (next / slotPx).roundToInt().coerceIn(0, Tab.values().lastIndex)
+                                        if (crossedIndex != lastHapticIndex) {
+                                            lastHapticIndex = crossedIndex
+                                            onSelect(Tab.values()[crossedIndex])
+                                            if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
                                     },
                                     onDragEnd = {
-                                        val absolute = (with(density) { animatedOffset.toPx() } + dragDistance).coerceIn(0f, maxOffsetPx)
-                                        val index = (absolute / with(density) { slot.toPx() }).roundToInt().coerceIn(0, Tab.values().lastIndex)
-                                        dragging = false
-                                        dragDistance = 0f
-                                        if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        val index = (navOffset.value / slotPx).roundToInt().coerceIn(0, Tab.values().lastIndex)
                                         onSelect(Tab.values()[index])
+                                        dragging = false
+                                        if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        scope.launch {
+                                            navOffset.animateTo(
+                                                (index * slotPx).coerceIn(0f, maxOffsetPx),
+                                                spring(dampingRatio = 0.72f, stiffness = 650f)
+                                            )
+                                        }
                                     },
-                                    onDragCancel = { dragging = false; dragDistance = 0f }
+                                    onDragCancel = {
+                                        val index = selectedIndex.coerceIn(0, Tab.values().lastIndex)
+                                        dragging = false
+                                        scope.launch {
+                                            navOffset.animateTo(
+                                                (index * slotPx).coerceIn(0f, maxOffsetPx),
+                                                spring(dampingRatio = 0.72f, stiffness = 650f)
+                                            )
+                                        }
+                                    }
                                 )
                             }
                     )
