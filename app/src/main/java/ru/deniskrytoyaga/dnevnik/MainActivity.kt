@@ -57,6 +57,7 @@ private fun DnevnikApp() {
     var showSplash by remember { mutableStateOf(true) }
     var selected by remember { mutableStateOf(Tab.HOME) }
     var showAuthNotice by remember { mutableStateOf(false) }
+    var showPreview by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { delay(1050); showSplash = false }
 
@@ -71,7 +72,8 @@ private fun DnevnikApp() {
                 label = "splash"
             ) { splash ->
                 if (splash) SplashScreen()
-                else LoginScreen(onLogin = { showAuthNotice = true })
+                else if (showPreview) MainShell(selected, { selected = it })
+                else LoginScreen(onLogin = { showAuthNotice = true }, onPreview = { showPreview = true })
             }
         }
         if (showAuthNotice) {
@@ -121,7 +123,7 @@ private fun SplashScreen() {
 }
 
 @Composable
-private fun LoginScreen(onLogin: () -> Unit) {
+private fun LoginScreen(onLogin: () -> Unit, onPreview: () -> Unit) {
     Column(
         Modifier.fillMaxSize().padding(horizontal = 28.dp),
         verticalArrangement = Arrangement.Center,
