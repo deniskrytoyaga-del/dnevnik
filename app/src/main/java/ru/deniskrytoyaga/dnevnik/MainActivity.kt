@@ -4,6 +4,9 @@ import android.os.Bundle
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.content.Context
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.webkit.WebResourceRequest
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.*
@@ -19,6 +22,8 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.activity.compose.BackHandler
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -58,6 +63,7 @@ private fun DnevnikApp() {
     var selected by remember { mutableStateOf(Tab.HOME) }
     var showAuthNotice by remember { mutableStateOf(false) }
     var showPreview by remember { mutableStateOf(false) }
+    var showPortalLogin by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { delay(1050); showSplash = false }
 
@@ -73,7 +79,8 @@ private fun DnevnikApp() {
             ) { splash ->
                 if (splash) SplashScreen()
                 else if (showPreview) MainShell(selected, { selected = it })
-                else LoginScreen(onLogin = { showAuthNotice = true }, onPreview = { showPreview = true })
+                else if (showPortalLogin) PortalLoginScreen(onBack = { showPortalLogin = false })
+                else LoginScreen(onLogin = { showPortalLogin = true }, onPreview = { showPreview = true })
             }
         }
         if (showAuthNotice) {
@@ -146,7 +153,47 @@ private fun LoginScreen(onLogin: () -> Unit, onPreview: () -> Unit) {
             Text("Войти через Госуслуги", fontWeight = FontWeight.Bold, fontSize = 16.sp)
         }
         Spacer(Modifier.height(14.dp))
-        Text("Подключение ЕСИА будет добавлено после\nпроверки официального доступа ЭлЖур.", color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center, lineHeight = 16.sp)
+        Text("Откроется официальный портал дневника. Пароль Госуслуг вводится только там.", color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center, lineHeight = 16.sp)
+    }
+}
+
+
+@Composable
+private fun PortalLoginScreen(onBack: () -> Unit) {
+    BackHandler(onBack = onBack)
+    Column(Modifier.fillMaxSize().background(Black)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = onBack) { Text("‹ Назад", color = White) }
+            Spacer(Modifier.width(8.dp))
+            Text("Официальный вход", color = White, fontWeight = FontWeight.Bold)
+        }
+        Text(
+            "Авторизация проходит на edu.gounn.ru и Госуслугах. Приложение не запрашивает и не считывает пароль.",
+            color = Muted, fontSize = 12.sp,
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp)
+        )
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { context ->
+                WebView(context).apply {
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                    settings.allowFileAccess = false
+                    settings.allowContentAccess = false
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                            return request.url.scheme != "https"
+                        }
+                    }
+                    loadUrl("https://edu.gounn.ru/")
+                }
+            },
+            update = { }
+        )
     }
 }
 
