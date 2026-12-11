@@ -56,8 +56,7 @@ private enum class Tab(val title: String, val icon: androidx.compose.ui.graphics
 private fun DnevnikApp() {
     var showSplash by remember { mutableStateOf(true) }
     var selected by remember { mutableStateOf(Tab.HOME) }
-    var loggedIn by remember { mutableStateOf(false) }
-    val context = LocalContext.current
+    var showAuthNotice by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { delay(1050); showSplash = false }
 
@@ -72,13 +71,21 @@ private fun DnevnikApp() {
                 label = "splash"
             ) { splash ->
                 if (splash) SplashScreen()
-                else if (!loggedIn) LoginScreen(onLogin = {
-                    // ЕСИА OAuth is intentionally not simulated. Real integration requires
-                    // an approved client registration and official redirect configuration.
-                    loggedIn = true
-                })
-                else MainShell(selected, { selected = it })
+                else LoginScreen(onLogin = { showAuthNotice = true })
             }
+        }
+        if (showAuthNotice) {
+            AlertDialog(
+                onDismissRequest = { showAuthNotice = false },
+                containerColor = Panel2,
+                title = { Text("Авторизация пока не подключена", color = White) },
+                text = { Text("Для настоящего входа через Госуслуги нужна официальная регистрация приложения в ЕСИА и подтверждённая схема интеграции ЭлЖур. Сейчас кнопка не отправляет данные и не имитирует вход.", color = White) },
+                confirmButton = {
+                    TextButton(onClick = { showAuthNotice = false }) {
+                        Text("Понятно", color = White)
+                    }
+                }
+            )
         }
     }
 }
