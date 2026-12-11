@@ -314,8 +314,8 @@ private fun MainShell(
                 detectHorizontalDragGestures(
                     onHorizontalDrag = { change, amount -> change.consume(); swipeAmount += amount },
                     onDragEnd = {
-                        if (swipeAmount < -65f && selected.ordinal < Tab.values().lastIndex) onSelect(Tab.values()[selected.ordinal + 1])
-                        else if (swipeAmount > 65f && selected.ordinal > 0) onSelect(Tab.values()[selected.ordinal - 1])
+                        if (swipeAmount < -42f && selected.ordinal < Tab.values().lastIndex) onSelect(Tab.values()[selected.ordinal + 1])
+                        else if (swipeAmount > 42f && selected.ordinal > 0) onSelect(Tab.values()[selected.ordinal - 1])
                         swipeAmount = 0f
                     }
                 )
@@ -335,12 +335,26 @@ private fun MainShell(
                 },
                 label = "pages"
             ) { tab ->
-                when (tab) {
-                    Tab.HOME -> HomePage()
-                    Tab.HOMEWORK -> HomeworkPage()
-                    Tab.SCHEDULE -> SchedulePage()
-                    Tab.GRADES -> GradesPage()
-                    Tab.SETTINGS -> SettingsPage(themeMode, transition, onThemeChange, onTransitionChange)
+                val pageTransitionState = this.transition
+                val rotationY by pageTransitionState.animateFloat(label = "3d-page-rotation") { state ->
+                    if (state == tab) 0f
+                    else if (transition == PageTransition.SQUARE) {
+                        if (tab.ordinal < selected.ordinal) 90f else -90f
+                    } else if (transition == PageTransition.WHEEL) {
+                        if (tab.ordinal < selected.ordinal) 180f else -180f
+                    } else 0f
+                }
+                Box(Modifier.fillMaxSize().graphicsLayer {
+                    this.rotationY = rotationY
+                    cameraDistance = 26f * density
+                }) {
+                    when (tab) {
+                        Tab.HOME -> HomePage()
+                        Tab.HOMEWORK -> HomeworkPage()
+                        Tab.SCHEDULE -> SchedulePage()
+                        Tab.GRADES -> GradesPage()
+                        Tab.SETTINGS -> SettingsPage(themeMode, transition, onThemeChange, onTransitionChange)
+                    }
                 }
             }
         }
