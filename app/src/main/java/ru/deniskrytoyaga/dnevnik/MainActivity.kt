@@ -261,6 +261,7 @@ private fun MainShell(
                 val maxOffsetPx = with(density) { (maxWidth - slot).toPx() }
                 val navOffset = remember { Animatable(slotPx * selectedIndex) }
                 var dragging by remember { mutableStateOf(false) }
+                var dragPositionPx by remember { mutableFloatStateOf(slotPx * selectedIndex) }
                 var lastHapticIndex by remember { mutableIntStateOf(selectedIndex) }
 
                 LaunchedEffect(slotPx, selectedIndex) {
@@ -325,13 +326,14 @@ private fun MainShell(
                                 detectDragGestures(
                                     onDragStart = {
                                         dragging = true
-                                        lastHapticIndex = (navOffset.value / slotPx).roundToInt().coerceIn(0, Tab.values().lastIndex)
+                                        dragPositionPx = navOffset.value
+                                        lastHapticIndex = (dragPositionPx / slotPx).roundToInt().coerceIn(0, Tab.values().lastIndex)
                                         scope.launch { navOffset.stop() }
                                     },
                                     onDrag = { change, amount ->
                                         change.consume()
-                                        val next = (navOffset.value + amount.x).coerceIn(0f, maxOffsetPx)
-                                        scope.launch { navOffset.snapTo(next) }
+                                        val next = (dragPositionPx + amount.x).coerceIn(0f, maxOffsetPx)
+                                        dragPositionPx = next
                                         val crossedIndex = (next / slotPx).roundToInt().coerceIn(0, Tab.values().lastIndex)
                                         if (crossedIndex != lastHapticIndex) {
                                             lastHapticIndex = crossedIndex
@@ -340,11 +342,13 @@ private fun MainShell(
                                         }
                                     },
                                     onDragEnd = {
-                                        val index = (navOffset.value / slotPx).roundToInt().coerceIn(0, Tab.values().lastIndex)
+                                        val releasedPosition = dragPositionPx
+                                        val index = (releasedPosition / slotPx).roundToInt().coerceIn(0, Tab.values().lastIndex)
                                         onSelect(Tab.values()[index])
                                         dragging = false
                                         if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         scope.launch {
+                                            navOffset.snapTo(releasedPosition)
                                             navOffset.animateTo(
                                                 (index * slotPx).coerceIn(0f, maxOffsetPx),
                                                 spring(dampingRatio = 0.72f, stiffness = 650f)
@@ -355,6 +359,7 @@ private fun MainShell(
                                         val index = selectedIndex.coerceIn(0, Tab.values().lastIndex)
                                         dragging = false
                                         scope.launch {
+                                            navOffset.snapTo(dragPositionPx)
                                             navOffset.animateTo(
                                                 (index * slotPx).coerceIn(0f, maxOffsetPx),
                                                 spring(dampingRatio = 0.72f, stiffness = 650f)
