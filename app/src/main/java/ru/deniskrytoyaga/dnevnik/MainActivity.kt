@@ -574,7 +574,7 @@ private fun SchedulePage() {
                     }
                 }
                 val handleOffset = if (dragging)
-                    with(density) { (animatedOffset + dragDistance.toDp()).coerceIn(0.dp, maxWidth - slot) }
+                    with(density) { (animatedOffset + dragDistance.toDp()).coerceIn(0.dp, this@BoxWithConstraints.maxWidth - slot) }
                 else animatedOffset
                 Box(
                     Modifier.offset(x = handleOffset).padding(4.dp)
