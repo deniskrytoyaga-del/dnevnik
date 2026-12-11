@@ -256,13 +256,7 @@ private fun MainShell(selected: Tab, onSelect: (Tab) -> Unit) {
                                 )
                             },
                         contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Tab.values()[selectedIndex].icon, null, tint = White, modifier = Modifier.size(23.dp))
-                            Spacer(Modifier.height(3.dp))
-                            Text(Tab.values()[selectedIndex].title, color = White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
+                    ) { }
                     Row(Modifier.fillMaxSize().zIndex(0f), verticalAlignment = Alignment.CenterVertically) {
                         Tab.values().forEachIndexed { index, tab ->
                             Box(
@@ -355,7 +349,7 @@ private fun HomePage() {
                         Modifier.offset(x, y + bob[index].dp).size(size)
                             .clip(CircleShape)
                             .background(if (index == 1) Color(0xFFE9E9E9) else White)
-                            .clickable {
+                            .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 opened = task
                             }
