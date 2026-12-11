@@ -15,6 +15,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -246,7 +247,7 @@ private fun MainShell(selected: Tab, onSelect: (Tab) -> Unit) {
                             .clip(RoundedCornerShape(23.dp))
                             .background(White.copy(alpha = 0.10f))
                             .border(1.dp, White.copy(alpha = 0.85f), RoundedCornerShape(23.dp))
-                            .pointerInput(selected, slot) {
+                            .zIndex(1f).pointerInput(selected, slot) {
                                 detectDragGestures(
                                     onDragStart = { dragDistance = 0f },
                                     onDrag = { change, amount ->
@@ -274,7 +275,7 @@ private fun MainShell(selected: Tab, onSelect: (Tab) -> Unit) {
                             Text(Tab.values()[selectedIndex].title, color = White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
-                    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxSize().zIndex(0f), verticalAlignment = Alignment.CenterVertically) {
                         Tab.values().forEachIndexed { index, tab ->
                             Box(
                                 Modifier.weight(1f).fillMaxHeight()
@@ -394,7 +395,7 @@ private fun HomePage() {
                         .clip(RoundedCornerShape(30.dp))
                         .background(Black)
                         .border(1.4.dp, White, RoundedCornerShape(30.dp))
-                        .clickable(enabled = false) { }
+                        .clickable { }
                         .padding(24.dp)
                 ) {
                     Text("ДОМАШНЕЕ ЗАДАНИЕ", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
