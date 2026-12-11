@@ -135,8 +135,7 @@ private fun LoginScreen(onLogin: () -> Unit, onPreview: () -> Unit) {
         Spacer(Modifier.height(28.dp))
         Text("Твой дневник.", color = White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
-        Text("Оценки, задания и расписание
-в одном удобном месте.", color = Muted, fontSize = 15.sp, textAlign = TextAlign.Center, lineHeight = 22.sp)
+        Text("Оценки, задания и расписание\nв одном удобном месте.", color = Muted, fontSize = 15.sp, textAlign = TextAlign.Center, lineHeight = 22.sp)
         Spacer(Modifier.height(38.dp))
         Button(
             onClick = onLogin,
@@ -147,8 +146,7 @@ private fun LoginScreen(onLogin: () -> Unit, onPreview: () -> Unit) {
             Text("Войти через Госуслуги", fontWeight = FontWeight.Bold, fontSize = 16.sp)
         }
         Spacer(Modifier.height(14.dp))
-        Text("Подключение ЕСИА будет добавлено после
-проверки официального доступа ЭлЖур.", color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center, lineHeight = 16.sp)
+        Text("Подключение ЕСИА будет добавлено после\nпроверки официального доступа ЭлЖур.", color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center, lineHeight = 16.sp)
     }
 }
 
