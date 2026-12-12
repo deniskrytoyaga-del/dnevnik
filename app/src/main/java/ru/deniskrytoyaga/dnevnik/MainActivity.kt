@@ -333,7 +333,8 @@ private fun MainShell(
                                         val crossedIndex = (next / slotPx).roundToInt().coerceIn(0, Tab.values().lastIndex)
                                         if (crossedIndex != lastHapticIndex) {
                                             lastHapticIndex = crossedIndex
-                                            onSelect(Tab.values()[crossedIndex])
+                                            // Во время перетаскивания меняем только положение индикатора.
+                                            // Страница переключается один раз — после отпускания пальца.
                                             if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         }
                                     },
