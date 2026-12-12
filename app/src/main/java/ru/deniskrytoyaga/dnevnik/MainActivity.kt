@@ -261,33 +261,15 @@ private fun MainShell(
                 val maxOffsetPx = with(density) { (maxWidth - slot).toPx() }
                 val navOffset = remember { Animatable(slotPx * selectedIndex) }
                 var dragging by remember { mutableStateOf(false) }
-                var animatingIndicator by remember { mutableStateOf(false) }
-                var fingerDown by remember { mutableStateOf(false) }
-                val indicatorInteractions = remember { MutableInteractionSource() }
                 var dragPositionPx by remember { mutableFloatStateOf(slotPx * selectedIndex) }
                 var lastHapticIndex by remember { mutableIntStateOf(selectedIndex) }
 
-                LaunchedEffect(indicatorInteractions) {
-                    indicatorInteractions.interactions.collect { interaction ->
-                        when (interaction) {
-                            is androidx.compose.foundation.interaction.PressInteraction.Press -> fingerDown = true
-                            is androidx.compose.foundation.interaction.PressInteraction.Release,
-                            is androidx.compose.foundation.interaction.PressInteraction.Cancel -> fingerDown = false
-                        }
-                    }
-                }
-
                 LaunchedEffect(slotPx, selectedIndex) {
                     if (!dragging) {
-                        animatingIndicator = true
-                        try {
-                            navOffset.animateTo(
-                                (slotPx * selectedIndex).coerceIn(0f, maxOffsetPx),
-                                spring(dampingRatio = 0.72f, stiffness = 520f)
-                            )
-                        } finally {
-                            animatingIndicator = false
-                        }
+                        navOffset.animateTo(
+                            (slotPx * selectedIndex).coerceIn(0f, maxOffsetPx),
+                            spring(dampingRatio = 0.72f, stiffness = 520f)
+                        )
                     }
                 }
 
@@ -327,13 +309,6 @@ private fun MainShell(
                             .padding(horizontal = 5.dp)
                             .width(slot - 10.dp)
                             .height(58.dp)
-                            .graphicsLayer {
-                                // Увеличение кратковременное: при нажатии или анимации,
-                                // но никогда во время перетаскивания.
-                                val expansion = if (!dragging && (fingerDown || animatingIndicator)) 1.10f else 1f
-                                scaleX = expansion
-                                scaleY = expansion
-                            }
                             .clip(RoundedCornerShape(25.dp))
                             .background(
                                 Brush.verticalGradient(
@@ -342,7 +317,7 @@ private fun MainShell(
                             )
                             .border(1.dp, White.copy(alpha = 0.86f), RoundedCornerShape(25.dp))
                             .zIndex(3f)
-                            .clickable(interactionSource = indicatorInteractions, indication = null) { }
+                            .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { }
                             .pointerInput(slotPx, maxOffsetPx) {
                                 detectDragGestures(
                                     onDragStart = {
